@@ -80,17 +80,26 @@ test('all ten dialogs have visible accessible exit controls and status order mat
   assert.match(html, /savedFieldDeleteDialog\.returnValue = ''/, 'delete prompt must clear stale confirm state');
 });
 
-test('sharing offers separate editable link and text report formats', () => {
+test('sharing offers link, text, and combined formats with explicit share/copy controls', () => {
   assert.match(html, /id="shareDialog"/);
-  for (const id of ['shareLinkBtn', 'copyShareLinkBtn', 'shareTextBtn', 'copyShareTextBtn', 'shareTextPreview']) {
+  for (const id of [
+    'shareLinkBtn', 'copyShareLinkBtn', 'shareTextBtn', 'copyShareTextBtn',
+    'shareBothBtn', 'copyShareBothBtn', 'shareTextPreview',
+  ]) {
     assert.match(html, new RegExp('id="' + id + '"'), id + ' must exist');
   }
   assert.match(html, /text: buildReport\(pendingShareData\)/,
     'Native text sharing uses the full row report, not a generic description');
   assert.match(html, /url: buildShareUrl\(pendingShareData\)/,
     'Link sharing uses the compact editable URL');
-  assert.match(html, /format === 'text' \? buildReport\(pendingShareData\) : buildShareUrl\(pendingShareData\)/,
-    'Copy actions choose exactly the requested format');
+  assert.match(html, /return buildReport\(data\) \+ '\\n\\n' \+ buildShareUrl\(data\)/,
+    'Combined format puts full report then URL together as text');
+  assert.match(html, /text: buildCombinedShare\(pendingShareData\)/,
+    'Web Share API receives combined report and link as a single text payload');
+  assert.match(html, /format === 'both' \? buildCombinedShare\(pendingShareData\)/,
+    'Clipboard copy supports combined format');
+  assert.match(html, /max-h-\[85dvh\] overflow-y-auto/,
+    'Share modal scrolls on small mobile screens');
 });
 
 test('history rows open edit with haptic at 500ms, cancel on tap or scroll', () => {
