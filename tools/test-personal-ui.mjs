@@ -248,6 +248,16 @@ try {
   assert.equal(linkNative.text, undefined, 'Editable link share must not add redundant report text');
 
   await openFieldShare();
+  await page.locator('#shareBothBtn').click();
+  await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
+  const bothNative = await page.evaluate(() => window.__nativeShared.at(-1));
+  const combinedExpected = textPreview + '\n\n' + linkNative.url;
+  assert.equal(bothNative.text, combinedExpected,
+    'Native Share Both must send the full row report followed by its editable URL');
+  assert.equal(bothNative.url, undefined,
+    'Do not pass a separate URL that could make Android drop the report text');
+
+  await openFieldShare();
   await page.locator('#copyShareTextBtn').click();
   await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.__clipboardShared.at(-1)), textPreview,
@@ -258,7 +268,14 @@ try {
   await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.__clipboardShared.at(-1)), linkNative.url,
     'Copy link must copy the same independent editable field URL');
-  console.log('PASS: native share and copy each support complete text reports and independent links');
+
+  await openFieldShare();
+  await page.locator('#copyShareBothBtn').click();
+  await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.__clipboardShared.at(-1)), combinedExpected,
+    'Copy Both must copy the same readable report and editable link');
+
+  console.log('PASS: Share/Copy Link, Text and Both produce the intended independent snapshots');
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.tubeTallyUser?.id, { timeout: 20000 });
