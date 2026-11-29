@@ -46,7 +46,7 @@ test('personal fields, independent sharing, responsive header and long-press hoo
   assert.match(html, /id="accountInviteForm"/);
   assert.match(html, /class="topbar /);
   assert.match(html, /@media \(max-width: 760px\)/);
-  assert.match(html, /Shared links open directly in independent edit mode/);
+  assert.match(html, /Shared field opened in view mode/);
   assert.match(html, /cleanedUrl\.searchParams\.delete\('d'\)/);
   assert.match(html, /fieldViz'\)\.addEventListener\('click'/);
   assert.match(html, /openChangeRowDialog\(n, state\.rows\[n\]\)/);
