@@ -107,8 +107,12 @@ test('incoming share remains view-only through reload until the user chooses edi
     html.indexOf('async function loadFromShareUrl()'),
     html.indexOf('// Share transfers a snapshot')
   );
-  assert.match(importer, /showConfirmDialog\(/, 'use accessible in-app confirmation for existing work');
+  assert.doesNotMatch(importer, /showConfirmDialog\(/, 'viewing a shared field never prompts or replaces active work');
   assert.doesNotMatch(importer, /window\.confirm\(/, 'browser confirm during startup can be suppressed on iOS');
+  assert.match(importer, /savedFieldReturnState = state/, 'retain original active field during shared preview');
+  assert.doesNotMatch(importer, /save\(\)/, 'viewing alone does not overwrite device or cloud drafts');
+  const toggle = html.slice(html.indexOf('async function toggleViewMode()'), html.indexOf('// ---------- Saved Fields ----------'));
+  assert.match(toggle, /await showConfirmDialog\(/, 'editing prompts before replacing existing local work');
   assert.match(importer, /viewMode = true;/, 'incoming share opens in view mode');
   assert.match(importer, /viewModeSource = 'share';/);
   assert.doesNotMatch(importer, /clearShareUrl\(\);\s*save\(\);\s*return true/,
