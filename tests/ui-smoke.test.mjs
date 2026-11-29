@@ -113,6 +113,8 @@ test('incoming share remains view-only through reload until the user chooses edi
   assert.doesNotMatch(importer, /save\(\)/, 'viewing alone does not overwrite device or cloud drafts');
   const toggle = html.slice(html.indexOf('async function toggleViewMode()'), html.indexOf('// ---------- Saved Fields ----------'));
   assert.match(toggle, /await showConfirmDialog\(/, 'editing prompts before replacing existing local work');
+  assert.match(toggle, /if \(savedFieldReturnState && viewModeSource !== 'share'\)/,
+    'shared previews must not use the saved-field return path instead of Edit');
   assert.match(importer, /viewMode = true;/, 'incoming share opens in view mode');
   assert.match(importer, /viewModeSource = 'share';/);
   assert.doesNotMatch(importer, /clearShareUrl\(\);\s*save\(\);\s*return true/,
