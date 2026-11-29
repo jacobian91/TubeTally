@@ -10,6 +10,7 @@ An offline-capable, mobile-first PWA for counting irrigation tube rows and marki
 - Shared URLs embed field data and open **read-only in view mode** without changing the recipient's active draft, account, or the sender's field. There is no live collaboration or access permission.
 - The shared URL stays intact through Safari/PWA reloads until the recipient taps **Edit**. Editing creates an independent active field; if they have existing work, an in-app confirmation guards against overwriting it. Only then is the link payload removed from the address bar so refresh cannot replay the share.
 - Text report and link combined sharing places both in a single text payload, which is more reliable across mobile messaging apps.
+- Long embedded share tokens are separated with `.` every 180 base64url characters because Apple's Messages app has been observed to truncate clickable links containing uninterrupted long query segments. The receiver ignores these separators; previously generated unsegmented links still work. This improves link recognition but does **not** reduce the total URL length or replace server-backed short links.
 - Invitations sent from the account panel only invite someone to create their own account; they do not share fields.
 - Organizations, organization memberships, organization data scopes and roles are not supported.
 
