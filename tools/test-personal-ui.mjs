@@ -327,6 +327,8 @@ try {
     await receiver.waitForFunction(() => document.querySelector('#viewModeBadge')?.textContent === 'View only');
     assert(receiver.url().includes('d='), 'Refresh and version updates must not strip share data');
 
+    // Netlify injects a preview toolbar iframe over the bottom button. It is not part of the app.
+    await receiver.locator('[data-netlify-deploy-id]').evaluateAll(nodes => nodes.forEach(node => node.remove()));
     await receiver.locator('#btnBack').click();
     await receiver.waitForFunction(() => document.querySelector('#viewModeBadge')?.classList.contains('hidden'))
     assert(!receiver.url().includes('d='), 'Editable field must leave shared URL behind');
