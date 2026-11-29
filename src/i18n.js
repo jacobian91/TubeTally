@@ -55,6 +55,11 @@
     'Text report': 'Informe de texto', 'Text report preview': 'Vista previa del informe',
     'Share text': 'Compartir texto', 'Copy text': 'Copiar texto',
     'Text report copied': 'Informe copiado', 'Link copied': 'Enlace copiado',
+    'Text + editable link': 'Texto y enlace editable',
+    'Share both': 'Compartir ambos', 'Copy both': 'Copiar ambos',
+    'Report and link copied': 'Informe y enlace copiados',
+    'Includes the full row report followed by a link to edit an independent field.':
+      'Incluye el informe completo de filas y un enlace para editar un campo independiente.',
     'Unable to copy. Use the Share option instead.': 'No se pudo copiar. Usa la opción Compartir.',
 
     'Log in to Tube Tally': 'Iniciar sesión en Tube Tally',
