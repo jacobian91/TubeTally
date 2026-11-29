@@ -102,6 +102,23 @@ test('sharing offers link, text, and combined formats with explicit share/copy c
     'Share modal scrolls on small mobile screens');
 });
 
+test('incoming share remains view-only through reload until the user chooses edit', () => {
+  const importer = html.slice(
+    html.indexOf('async function loadFromShareUrl()'),
+    html.indexOf('// Share transfers a snapshot')
+  );
+  assert.match(importer, /showConfirmDialog\(/, 'use accessible in-app confirmation for existing work');
+  assert.doesNotMatch(importer, /window\.confirm\(/, 'browser confirm during startup can be suppressed on iOS');
+  assert.match(importer, /viewMode = true;/, 'incoming share opens in view mode');
+  assert.match(importer, /viewModeSource = 'share';/);
+  assert.doesNotMatch(importer, /clearShareUrl\(\);\s*save\(\);\s*return true/,
+    'sharing URL must not be discarded immediately on import');
+  assert.match(html, /if \(viewModeSource === 'share'\) \{[\s\S]*?clearShareUrl\(\)/,
+    'shared URL is only cleared when recipient chooses to edit');
+  assert.match(html, /void loadFromShareUrl\(\)\.then\(isShared =>/,
+    'startup waits for in-app confirmation before rendering the received field');
+});
+
 test('history rows open edit with haptic at 500ms, cancel on tap or scroll', () => {
   const start = html.indexOf('        if (!viewMode) {\n          let holdTimer = null;');
   const end = html.indexOf('\n        h.appendChild(d);', start);
