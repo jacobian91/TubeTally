@@ -41,6 +41,8 @@ try {
   await assertSharedView();
   console.log('PASS: Safari-engine cold shared URL survives automatic version reload and remains view-only');
 
+  // Ignore Netlify's injected Deploy Preview drawer; it can cover bottom app controls.
+  await page.locator('[data-netlify-deploy-id]').evaluateAll(nodes => nodes.forEach(node => node.remove()));
   await page.locator('#btnBack').click();
   assert(!page.url().includes('d='), 'Edit must remove the stale share payload');
   await page.locator('#btnSlow').click();
