@@ -298,10 +298,27 @@ try {
   try {
     await primeVersion(receivedContext);
     const receiver = await receivedContext.newPage();
+    const receiverErrors = [];
+    receiver.on('pageerror', error => receiverErrors.push(error.message));
     await receiver.goto(shareUrl, { waitUntil: 'domcontentloaded' });
-    await receiver.waitForFunction(() =>
-      document.querySelector('#fieldNameLabel')?.textContent?.includes('Shared independent sample')
-      && document.querySelector('#viewModeBadge')?.textContent === 'View only');
+    try {
+      await receiver.waitForFunction(() =>
+        document.querySelector('#fieldNameLabel')?.textContent?.includes('Shared independent sample')
+        && document.querySelector('#viewModeBadge')?.textContent === 'View only', null, { timeout: 12000 });
+    } catch (error) {
+      console.error('Shared URL import diagnostic:', await receiver.evaluate(() => ({
+        url: location.href,
+        field: document.querySelector('#fieldNameLabel')?.textContent,
+        badge: document.querySelector('#viewModeBadge')?.textContent,
+        badgeHidden: document.querySelector('#viewModeBadge')?.classList.contains('hidden'),
+        toast: document.querySelector('#toast')?.textContent,
+        confirmOpen: document.querySelector('#confirmDialog')?.open,
+        activeState: JSON.parse(localStorage.getItem('tubetally.v1') || 'null')?.fieldName,
+        rowCount: Object.keys(JSON.parse(localStorage.getItem('tubetally.v1') || '{}')?.rows || {}).length,
+      })));
+      console.error('Receiver JavaScript errors:', receiverErrors);
+      throw error;
+    }
     assert(receiver.url().includes('d='), 'Share payload must remain in URL while viewing');
     assert.equal(await receiver.locator('#btnSlow').isVisible(), false, 'Shared field is read-only by default');
     assert.equal(await receiver.locator('#btnBack').textContent(), 'EDIT');
