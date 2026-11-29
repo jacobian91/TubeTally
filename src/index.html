@@ -1655,7 +1655,11 @@
         currentRow: data.currentRow || nextRowFromRows(data.rows),
       });
       const url = new URL(window.location.pathname, window.location.origin);
-      url.searchParams.set('d', `1.${encoded}`);
+      // Apple Messages can stop linkifying a query value after a punctuation
+      // separator when the following uninterrupted segment exceeds ~301 chars.
+      // Periods are not in base64url, so segment without losing any field data.
+      const segments = encoded.match(/.{1,180}/g) || [];
+      url.searchParams.set('d', `1.${segments.join('.')}`);
       return url.href;
     }
 
@@ -1680,7 +1684,8 @@
       try {
         let encoded = shareQuery || fullHash.substring(fullHash.indexOf('d=') + 2);
         if (encoded.startsWith('1.')) {
-          const decoded = window.tubeTallyData.decodeSharePayload(encoded.substring(2));
+          // Dots separate iMessage-safe chunks; earlier unsegmented links still work.
+          const decoded = window.tubeTallyData.decodeSharePayload(encoded.substring(2).replaceAll('.', ''));
           ({ fieldName, startedAt, rows, currentRow } = decoded);
         } else {
           // Legacy pipe-delimited sharing links are still supported.
