@@ -1325,7 +1325,7 @@
       }
     }
 
-    function toggleViewMode() {
+    async function toggleViewMode() {
       if (!viewMode) return;
       if (viewModeSource === 'savedField') {
         currentlyEditingSavedFieldId = viewingSavedFieldId;
@@ -1352,7 +1352,17 @@
         return;
       }
       if (viewModeSource === 'share') {
-        // Editing accepts an independent copy. Stop replaying the share URL on refresh.
+        // Previewing a link must not overwrite the receiver's active field.
+        // Only accepting Edit replaces active work with an independent snapshot.
+        if (savedFieldReturnState && Object.keys(savedFieldReturnState.rows || {}).length) {
+          const accepted = await showConfirmDialog({
+            title: 'Edit shared field?',
+            body: 'Editing this shared field will replace your current active field on this device. Your saved fields are unaffected.',
+            confirmLabel: 'Edit shared field',
+            confirmColorClass: 'bg-[color:var(--green)] text-white',
+          });
+          if (!accepted) return;
+        }
         clearShareUrl();
         savedFieldReturnState = null;
         savedFieldReturnMeta = null;
@@ -1457,7 +1467,12 @@
       if (viewMode && viewModeSource === 'savedField' && viewingSavedFieldId === id) return;
       const entry = savedFields.find(f => f.id === id);
       if (!entry) return;
-      if (viewModeSource === 'share') clearShareUrl();
+      if (viewModeSource === 'share') {
+        clearShareUrl();
+        state = savedFieldReturnState || state;
+        savedFieldReturnState = null;
+        savedFieldReturnMeta = null;
+      }
       if (viewModeSource !== 'savedField' || !savedFieldReturnState) {
         savedFieldReturnState = state;
         savedFieldReturnMeta = { editingId: currentlyEditingSavedFieldId };
@@ -1686,24 +1701,10 @@
         return false;
       }
 
-      // Some mobile browsers suppress native confirmation prompts during initial page load.
-      // Ask using our accessible in-app dialog, only when replacing other work.
-      const sameField = state.fieldName === (fieldName === 'Field' ? '' : fieldName)
-        && state.startedAt === (startedAt || nowLocalISO())
-        && state.currentRow === (currentRow || nextRowFromRows(rows))
-        && JSON.stringify(state.rows || {}) === JSON.stringify(rows);
-      if (!sameField && Object.keys(state.rows || {}).length) {
-        const accepted = await showConfirmDialog({
-          title: 'Open shared field?',
-          body: 'Opening "' + (fieldName || 'Untitled field') + '" will replace your current active field on this device. Your saved fields are unaffected.',
-          confirmLabel: 'View shared field',
-          confirmColorClass: 'bg-[color:var(--green)] text-white',
-        });
-        if (!accepted) {
-          clearShareUrl();
-          return false;
-        }
-      }
+      // Viewing is non-destructive; only the Edit action replaces local active work.
+      // Save the previous active field in memory while the shared URL remains open.
+      savedFieldReturnState = state;
+      savedFieldReturnMeta = { editingId: currentlyEditingSavedFieldId };
       state = {
         ...freshState(state.prefs),
         fieldName: fieldName === 'Field' ? '' : fieldName,
@@ -1715,9 +1716,6 @@
       viewModeSource = 'share';
       viewingSavedFieldId = null;
       currentlyEditingSavedFieldId = null;
-      savedFieldReturnState = null;
-      savedFieldReturnMeta = null;
-      save();
       return true;
     }
 
