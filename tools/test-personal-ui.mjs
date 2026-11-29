@@ -299,14 +299,27 @@ try {
     await primeVersion(receivedContext);
     const receiver = await receivedContext.newPage();
     await receiver.goto(shareUrl, { waitUntil: 'domcontentloaded' });
-    await receiver.waitForFunction(() => document.querySelector('#fieldNameLabel')?.textContent?.includes('Shared independent sample'));
-    assert(!receiver.url().includes('d='), 'Share payload must be removed from URL after import');
+    await receiver.waitForFunction(() =>
+      document.querySelector('#fieldNameLabel')?.textContent?.includes('Shared independent sample')
+      && document.querySelector('#viewModeBadge')?.textContent === 'View only');
+    assert(receiver.url().includes('d='), 'Share payload must remain in URL while viewing');
+    assert.equal(await receiver.locator('#btnSlow').isVisible(), false, 'Shared field is read-only by default');
+    assert.equal(await receiver.locator('#btnBack').textContent(), 'EDIT');
+
+    await receiver.reload({ waitUntil: 'domcontentloaded' });
+    await receiver.waitForFunction(() => document.querySelector('#viewModeBadge')?.textContent === 'View only');
+    assert(receiver.url().includes('d='), 'Refresh and version updates must not strip share data');
+
+    await receiver.locator('#btnBack').click();
+    await receiver.waitForFunction(() => document.querySelector('#viewModeBadge')?.classList.contains('hidden'))
+    assert(!receiver.url().includes('d='), 'Editable field must leave shared URL behind');
     await receiver.locator('#btnSlow').click();
     assert.equal(await receiver.locator('#currentRow').textContent(), '3');
     await receiver.reload({ waitUntil: 'domcontentloaded' });
     await receiver.waitForFunction(() => document.querySelector('#currentRow')?.textContent === '3');
     assert.equal(await receiver.locator('#fieldNameLabel').textContent(), 'Shared independent sample');
-    console.log('PASS: shared link opens directly for independent editing and survives reload');
+    assert.equal(await receiver.locator('#btnSlow').isVisible(), true, 'Edit mode persists after reload');
+    console.log('PASS: share opens read-only, survives refresh, then becomes independent editable field');
   } finally {
     await receivedContext.close();
   }
