@@ -39,6 +39,10 @@ test('shared links are passed as URLs, and query and legacy fragment links are a
   assert.match(html, /new URLSearchParams\(window\.location\.search\)\.get\('d'\)/);
   assert.match(html, /fullHash\.substring\(fullHash\.indexOf\('d='\)/);
   assert.match(html, /cbUrl\.searchParams\.set\('cb'/);
+  assert.match(html, /encoded\.match\(\/\.\{1,180\}\/g\)/, 'segment the base64url data for Apple Messages');
+  assert.match(html, /segments\.join\('\.'\)/, 'segments are separated by dots outside base64url alphabet');
+  assert.match(html, /encoded\.substring\(2\)\.replaceAll\('\.', ''\)/,
+    'decoder strips URL separators and accepts older unsegmented links');
 });
 
 test('personal fields, independent sharing, responsive header and long-press hooks are wired', () => {
