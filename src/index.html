@@ -1686,7 +1686,7 @@
         return false;
       }
 
-      // Some mobile browsers suppress window.confirm() during initial page load.
+      // Some mobile browsers suppress native confirmation prompts during initial page load.
       // Ask using our accessible in-app dialog, only when replacing other work.
       const sameField = state.fieldName === (fieldName === 'Field' ? '' : fieldName)
         && state.startedAt === (startedAt || nowLocalISO())
