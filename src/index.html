@@ -1351,6 +1351,19 @@
         render();
         return;
       }
+      if (viewModeSource === 'share') {
+        // Editing accepts an independent copy. Stop replaying the share URL on refresh.
+        clearShareUrl();
+        savedFieldReturnState = null;
+        savedFieldReturnMeta = null;
+        viewingSavedFieldId = null;
+        viewModeSource = null;
+        viewMode = false;
+        save();
+        render();
+        showToast('Editing shared field');
+        return;
+      }
       savedFieldReturnState = null;
       savedFieldReturnMeta = null;
       viewingSavedFieldId = null;
@@ -1444,6 +1457,7 @@
       if (viewMode && viewModeSource === 'savedField' && viewingSavedFieldId === id) return;
       const entry = savedFields.find(f => f.id === id);
       if (!entry) return;
+      if (viewModeSource === 'share') clearShareUrl();
       if (viewModeSource !== 'savedField' || !savedFieldReturnState) {
         savedFieldReturnState = state;
         savedFieldReturnMeta = { editingId: currentlyEditingSavedFieldId };
@@ -1630,29 +1644,31 @@
       return url.href;
     }
 
-    function loadFromShareUrl() {
+    function clearShareUrl() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('d');
+      if (url.hash.includes('d=')) url.hash = '';
+      window.history.replaceState(null, '', url.href);
+    }
+
+    // Keep the share payload in the address until the user enters edit mode.
+    // iOS may reload a cold-launched PWA or Safari tab while updating the app.
+    async function loadFromShareUrl() {
       const fullHash = window.location.hash;
       const shareQuery = new URLSearchParams(window.location.search).get('d');
       if (!shareQuery && !fullHash.includes('d=')) return false;
 
-      // A shared link transfers data only. Confirm before replacing active work,
-      // then remove the link payload so a refresh cannot overwrite later edits.
-      if (Object.keys(state.rows || {}).length &&
-        !window.confirm('Open this shared field? It will replace your current active field.')) {
-        return false;
-      }
+      let fieldName;
+      let startedAt;
+      let rows;
+      let currentRow;
       try {
         let encoded = shareQuery || fullHash.substring(fullHash.indexOf('d=') + 2);
-        let fieldName;
-        let startedAt;
-        let rows;
-        let currentRow;
-
         if (encoded.startsWith('1.')) {
           const decoded = window.tubeTallyData.decodeSharePayload(encoded.substring(2));
           ({ fieldName, startedAt, rows, currentRow } = decoded);
         } else {
-          // Legacy links used pipe-delimited text containing "row:G" entries.
+          // Legacy pipe-delimited sharing links are still supported.
           encoded = encoded.replace(/-/g, '+').replace(/_/g, '/');
           while (encoded.length % 4) encoded += '=';
           const parts = atob(encoded).split('|');
@@ -1661,32 +1677,48 @@
           rows = decompressData(parts[2]);
           currentRow = Math.max(...Object.keys(rows).map(Number), 0) + 1 || 1;
         }
-        
-        if (fieldName !== undefined) {
-          state = {
-            ...freshState(state.prefs),
-            fieldName: fieldName === 'Field' ? '' : fieldName,
-            startedAt: startedAt || nowLocalISO(),
-            rows: { ...rows },
-            currentRow: currentRow || nextRowFromRows(rows),
-          };
-          viewMode = false; // Shared links open directly in independent edit mode.
-          viewModeSource = null;
-          viewingSavedFieldId = null;
-          currentlyEditingSavedFieldId = null;
-          savedFieldReturnState = null;
-          savedFieldReturnMeta = null;
-          const cleanedUrl = new URL(window.location.href);
-          cleanedUrl.searchParams.delete('d');
-          if (cleanedUrl.hash.includes('d=')) cleanedUrl.hash = '';
-          window.history.replaceState(null, '', cleanedUrl.href);
-          save();
-          return true;
+        if (fieldName === undefined || !rows || typeof rows !== 'object') {
+          throw new TypeError('Incomplete shared field data');
         }
-      } catch (err) {
-        console.error('Failed to load from share URL:', err);
+      } catch (error) {
+        console.warn('Unable to decode shared field URL', error);
+        showToast('Unable to open shared field link. Ask the sender to share it again.');
+        return false;
       }
-      return false;
+
+      // Some mobile browsers suppress window.confirm() during initial page load.
+      // Ask using our accessible in-app dialog, only when replacing other work.
+      const sameField = state.fieldName === (fieldName === 'Field' ? '' : fieldName)
+        && state.startedAt === (startedAt || nowLocalISO())
+        && state.currentRow === (currentRow || nextRowFromRows(rows))
+        && JSON.stringify(state.rows || {}) === JSON.stringify(rows);
+      if (!sameField && Object.keys(state.rows || {}).length) {
+        const accepted = await showConfirmDialog({
+          title: 'Open shared field?',
+          body: 'Opening "' + (fieldName || 'Untitled field') + '" will replace your current active field on this device. Your saved fields are unaffected.',
+          confirmLabel: 'View shared field',
+          confirmColorClass: 'bg-[color:var(--green)] text-white',
+        });
+        if (!accepted) {
+          clearShareUrl();
+          return false;
+        }
+      }
+      state = {
+        ...freshState(state.prefs),
+        fieldName: fieldName === 'Field' ? '' : fieldName,
+        startedAt: startedAt || nowLocalISO(),
+        rows: { ...rows },
+        currentRow: currentRow || nextRowFromRows(rows),
+      };
+      viewMode = true;
+      viewModeSource = 'share';
+      viewingSavedFieldId = null;
+      currentlyEditingSavedFieldId = null;
+      savedFieldReturnState = null;
+      savedFieldReturnMeta = null;
+      save();
+      return true;
     }
 
     // Share transfers a snapshot, not shared ownership. Keep link and text choices explicit.
@@ -2075,12 +2107,12 @@
     }).catch(error => console.warn('Unable to initialize offline field storage', error));
 
     window.tubeTallyI18n?.setLanguage(state.prefs.language || 'en');
-    const isShared = loadFromShareUrl();
-    render(isShared);
-    if (isShared) {
-      // Delay toast slightly to ensure DOM is ready
-      setTimeout(() => showToast('Report loaded from URL'), 100);
-    }
+    render();
+    void loadFromShareUrl().then(isShared => {
+      if (!isShared) return;
+      render(true);
+      showToast('Shared field opened in view mode');
+    });
     updateWakeLock();
 
     // load version from single source (src/version.json)
