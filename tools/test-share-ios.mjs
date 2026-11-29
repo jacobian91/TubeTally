@@ -53,7 +53,8 @@ try {
   assert.equal(await appName.textContent(), testData.fieldName);
   console.log('PASS: Safari-engine Edit makes an independent field without replaying the shared URL');
 
-  // Existing local work requires a non-blocking in-app confirmation, not window.confirm().
+  // Viewing must be non-destructive even if the receiver has an active field.
+  // Only Edit should ask for confirmation before replacing that field.
   await page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('tubetally.v1'));
     state.fieldName = 'iPhone existing work';
@@ -63,19 +64,29 @@ try {
     localStorage.setItem('tubetally.v1', JSON.stringify(state));
   });
   await page.goto(link.href, { waitUntil: 'domcontentloaded' });
+  await assertSharedView();
+  assert.equal(await page.locator('#confirmDialog[open]').count(), 0,
+    'Opening a shared field in view mode must not prompt at startup');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tubetally.v1')).fieldName),
+    'iPhone existing work', 'Previewing must not overwrite the existing active field');
+
+  await page.locator('[data-netlify-deploy-id]').evaluateAll(nodes => nodes.forEach(node => node.remove()));
+  await page.locator('#btnBack').click();
   await page.locator('#confirmDialog[open]').waitFor();
   assert.match(await page.locator('#confirmDialogBody').textContent(), /replace your current active field/);
-  assert.equal(await appName.textContent(), 'iPhone existing work');
   await page.locator('#confirmDialog [data-dialog-close]').click();
   await page.locator('#confirmDialog[open]').waitFor({ state: 'hidden' });
-  assert.equal(await appName.textContent(), 'iPhone existing work', 'Cancel must not overwrite existing work');
-  assert(!page.url().includes('d='), 'Cancel removes pending shared link so refresh is safe');
+  await assertSharedView();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tubetally.v1')).fieldName),
+    'iPhone existing work', 'Declining Edit retains original work');
 
-  await page.goto(link.href, { waitUntil: 'domcontentloaded' });
+  await page.locator('#btnBack').click();
   await page.locator('#confirmDialog[open]').waitFor();
   await page.locator('#confirmDialogPrimary').click();
-  await assertSharedView();
-  console.log('PASS: Safari-engine non-blocking confirmation safely accepts or declines shared field');
+  await page.waitForFunction(() => document.querySelector('#viewModeBadge')?.classList.contains('hidden'));
+  assert(!page.url().includes('d='), 'Accepting Edit discards the shared URL payload');
+  assert.equal(await appName.textContent(), testData.fieldName);
+  console.log('PASS: Safari-engine viewing preserves existing work; Edit confirms before replacement');
 
   assert.deepEqual(errors, [], 'No uncaught Safari-engine JavaScript errors');
 } catch (error) {
