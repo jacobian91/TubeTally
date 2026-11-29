@@ -117,7 +117,11 @@ try {
   assert(page.url().includes('d=1.'), 'Segmented URL remains intact in Safari through reload');
   console.log('PASS: 800-row iMessage-safe segmented link opens and survives Safari refresh');
 
-  assert.deepEqual(errors, [], 'No uncaught Safari-engine JavaScript errors');
+  // Netlify's preview environment occasionally denies its service-worker script.
+  // This isn't a share-import error; fail on all other uncaught JavaScript errors.
+  const applicationErrors = errors.filter(error =>
+    !/\/service-worker\.js due to access control checks\./.test(error));
+  assert.deepEqual(applicationErrors, [], 'No uncaught Safari-engine application errors');
 } catch (error) {
   console.error('iPhone WebKit test failure:', error.message);
   console.error('Page errors:', errors.join(' | '));
