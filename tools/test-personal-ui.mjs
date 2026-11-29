@@ -248,6 +248,16 @@ try {
   assert.equal(linkNative.text, undefined, 'Editable link share must not add redundant report text');
 
   await openFieldShare();
+  await page.locator('#shareBothBtn').click();
+  await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
+  const bothNative = await page.evaluate(() => window.__nativeShared.at(-1));
+  const combinedExpected = textPreview + '\n\n' + linkNative.url;
+  assert.equal(bothNative.text, combinedExpected,
+    'Native Share Both must send the full row report followed by its editable URL');
+  assert.equal(bothNative.url, undefined,
+    'Do not pass a separate URL that could make Android drop the report text');
+
+  await openFieldShare();
   await page.locator('#copyShareTextBtn').click();
   await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.__clipboardShared.at(-1)), textPreview,
@@ -258,7 +268,14 @@ try {
   await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.__clipboardShared.at(-1)), linkNative.url,
     'Copy link must copy the same independent editable field URL');
-  console.log('PASS: native share and copy each support complete text reports and independent links');
+
+  await openFieldShare();
+  await page.locator('#copyShareBothBtn').click();
+  await page.locator('#shareDialog[open]').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.__clipboardShared.at(-1)), combinedExpected,
+    'Copy Both must copy the same readable report and editable link');
+
+  console.log('PASS: Share/Copy Link, Text and Both produce the intended independent snapshots');
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.tubeTallyUser?.id, { timeout: 20000 });
@@ -281,15 +298,47 @@ try {
   try {
     await primeVersion(receivedContext);
     const receiver = await receivedContext.newPage();
+    const receiverErrors = [];
+    receiver.on('pageerror', error => receiverErrors.push(error.message));
     await receiver.goto(shareUrl, { waitUntil: 'domcontentloaded' });
-    await receiver.waitForFunction(() => document.querySelector('#fieldNameLabel')?.textContent?.includes('Shared independent sample'));
-    assert(!receiver.url().includes('d='), 'Share payload must be removed from URL after import');
+    try {
+      await receiver.waitForFunction(() =>
+        document.querySelector('#fieldNameLabel')?.textContent?.includes('Shared independent sample')
+        && document.querySelector('#viewModeBadge')?.textContent === 'View only', null, { timeout: 12000 });
+    } catch (error) {
+      console.error('Shared URL import diagnostic:', await receiver.evaluate(() => ({
+        url: location.href,
+        field: document.querySelector('#fieldNameLabel')?.textContent,
+        badge: document.querySelector('#viewModeBadge')?.textContent,
+        badgeHidden: document.querySelector('#viewModeBadge')?.classList.contains('hidden'),
+        toast: document.querySelector('#toast')?.textContent,
+        confirmOpen: document.querySelector('#confirmDialog')?.open,
+        activeState: JSON.parse(localStorage.getItem('tubetally.v1') || 'null')?.fieldName,
+        rowCount: Object.keys(JSON.parse(localStorage.getItem('tubetally.v1') || '{}')?.rows || {}).length,
+      })));
+      console.error('Receiver JavaScript errors:', receiverErrors);
+      throw error;
+    }
+    assert(receiver.url().includes('d='), 'Share payload must remain in URL while viewing');
+    assert.equal(await receiver.locator('#btnSlow').isVisible(), false, 'Shared field is read-only by default');
+    assert.equal(await receiver.locator('#btnBack').textContent(), 'EDIT');
+
+    await receiver.reload({ waitUntil: 'domcontentloaded' });
+    await receiver.waitForFunction(() => document.querySelector('#viewModeBadge')?.textContent === 'View only');
+    assert(receiver.url().includes('d='), 'Refresh and version updates must not strip share data');
+
+    // Netlify injects a preview toolbar iframe over the bottom button. It is not part of the app.
+    await receiver.locator('[data-netlify-deploy-id]').evaluateAll(nodes => nodes.forEach(node => node.remove()));
+    await receiver.locator('#btnBack').click();
+    await receiver.waitForFunction(() => document.querySelector('#viewModeBadge')?.classList.contains('hidden'))
+    assert(!receiver.url().includes('d='), 'Editable field must leave shared URL behind');
     await receiver.locator('#btnSlow').click();
     assert.equal(await receiver.locator('#currentRow').textContent(), '3');
     await receiver.reload({ waitUntil: 'domcontentloaded' });
     await receiver.waitForFunction(() => document.querySelector('#currentRow')?.textContent === '3');
     assert.equal(await receiver.locator('#fieldNameLabel').textContent(), 'Shared independent sample');
-    console.log('PASS: shared link opens directly for independent editing and survives reload');
+    assert.equal(await receiver.locator('#btnSlow').isVisible(), true, 'Edit mode persists after reload');
+    console.log('PASS: share opens read-only, survives refresh, then becomes independent editable field');
   } finally {
     await receivedContext.close();
   }

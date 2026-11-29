@@ -39,6 +39,10 @@ test('shared links are passed as URLs, and query and legacy fragment links are a
   assert.match(html, /new URLSearchParams\(window\.location\.search\)\.get\('d'\)/);
   assert.match(html, /fullHash\.substring\(fullHash\.indexOf\('d='\)/);
   assert.match(html, /cbUrl\.searchParams\.set\('cb'/);
+  assert.match(html, /encoded\.match\(\/\.\{1,180\}\/g\)/, 'segment the base64url data for Apple Messages');
+  assert.match(html, /segments\.join\('\.'\)/, 'segments are separated by dots outside base64url alphabet');
+  assert.match(html, /encoded\.substring\(2\)\.replaceAll\('\.', ''\)/,
+    'decoder strips URL separators and accepts older unsegmented links');
 });
 
 test('personal fields, independent sharing, responsive header and long-press hooks are wired', () => {
@@ -46,8 +50,8 @@ test('personal fields, independent sharing, responsive header and long-press hoo
   assert.match(html, /id="accountInviteForm"/);
   assert.match(html, /class="topbar /);
   assert.match(html, /@media \(max-width: 760px\)/);
-  assert.match(html, /Shared links open directly in independent edit mode/);
-  assert.match(html, /cleanedUrl\.searchParams\.delete\('d'\)/);
+  assert.match(html, /Shared field opened in view mode/);
+  assert.match(html, /url\.searchParams\.delete\('d'\)/);
   assert.match(html, /fieldViz'\)\.addEventListener\('click'/);
   assert.match(html, /openChangeRowDialog\(n, state\.rows\[n\]\)/);
   assert.match(html, /holdTimer = setTimeout/);
@@ -80,17 +84,49 @@ test('all ten dialogs have visible accessible exit controls and status order mat
   assert.match(html, /savedFieldDeleteDialog\.returnValue = ''/, 'delete prompt must clear stale confirm state');
 });
 
-test('sharing offers separate editable link and text report formats', () => {
+test('sharing offers link, text, and combined formats with explicit share/copy controls', () => {
   assert.match(html, /id="shareDialog"/);
-  for (const id of ['shareLinkBtn', 'copyShareLinkBtn', 'shareTextBtn', 'copyShareTextBtn', 'shareTextPreview']) {
+  for (const id of [
+    'shareLinkBtn', 'copyShareLinkBtn', 'shareTextBtn', 'copyShareTextBtn',
+    'shareBothBtn', 'copyShareBothBtn', 'shareTextPreview',
+  ]) {
     assert.match(html, new RegExp('id="' + id + '"'), id + ' must exist');
   }
   assert.match(html, /text: buildReport\(pendingShareData\)/,
     'Native text sharing uses the full row report, not a generic description');
   assert.match(html, /url: buildShareUrl\(pendingShareData\)/,
     'Link sharing uses the compact editable URL');
-  assert.match(html, /format === 'text' \? buildReport\(pendingShareData\) : buildShareUrl\(pendingShareData\)/,
-    'Copy actions choose exactly the requested format');
+  assert.match(html, /return buildReport\(data\) \+ '\\n\\n' \+ buildShareUrl\(data\)/,
+    'Combined format puts full report then URL together as text');
+  assert.match(html, /text: buildCombinedShare\(pendingShareData\)/,
+    'Web Share API receives combined report and link as a single text payload');
+  assert.match(html, /format === 'both' \? buildCombinedShare\(pendingShareData\)/,
+    'Clipboard copy supports combined format');
+  assert.match(html, /max-h-\[85dvh\] overflow-y-auto/,
+    'Share modal scrolls on small mobile screens');
+});
+
+test('incoming share remains view-only through reload until the user chooses edit', () => {
+  const importer = html.slice(
+    html.indexOf('async function loadFromShareUrl()'),
+    html.indexOf('// Share transfers a snapshot')
+  );
+  assert.doesNotMatch(importer, /showConfirmDialog\(/, 'viewing a shared field never prompts or replaces active work');
+  assert.doesNotMatch(importer, /window\.confirm\(/, 'browser confirm during startup can be suppressed on iOS');
+  assert.match(importer, /savedFieldReturnState = state/, 'retain original active field during shared preview');
+  assert.doesNotMatch(importer, /save\(\)/, 'viewing alone does not overwrite device or cloud drafts');
+  const toggle = html.slice(html.indexOf('async function toggleViewMode()'), html.indexOf('// ---------- Saved Fields ----------'));
+  assert.match(toggle, /await showConfirmDialog\(/, 'editing prompts before replacing existing local work');
+  assert.match(toggle, /if \(savedFieldReturnState && viewModeSource !== 'share'\)/,
+    'shared previews must not use the saved-field return path instead of Edit');
+  assert.match(importer, /viewMode = true;/, 'incoming share opens in view mode');
+  assert.match(importer, /viewModeSource = 'share';/);
+  assert.doesNotMatch(importer, /clearShareUrl\(\);\s*save\(\);\s*return true/,
+    'sharing URL must not be discarded immediately on import');
+  assert.match(html, /if \(viewModeSource === 'share'\) \{[\s\S]*?clearShareUrl\(\)/,
+    'shared URL is only cleared when recipient chooses to edit');
+  assert.match(html, /void loadFromShareUrl\(\)\.then\(isShared =>/,
+    'startup waits for in-app confirmation before rendering the received field');
 });
 
 test('history rows open edit with haptic at 500ms, cancel on tap or scroll', () => {

@@ -8,6 +8,7 @@ on:
       - 'netlify/functions/**'
       - 'netlify/database/migrations/**'
       - 'tools/test-personal-ui.mjs'
+      - 'tools/test-share-ios.mjs'
       - '.github/workflows/personal-ui.yml'
   workflow_dispatch:
     inputs:
@@ -45,19 +46,30 @@ jobs:
       - name: Install browser runtime
         run: |
           npm install --no-save --package-lock=false playwright
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Exercise responsive header, personal field sync and share editing
         env:
           TUBETALLY_E2E_URL: ${{ inputs.target_url || format('https://deploy-preview-{0}--farm-tube-tally.netlify.app', github.event.pull_request.number) }}
           TUBETALLY_E2E_ADMIN_EMAIL: ${{ secrets.TUBETALLY_E2E_ADMIN_EMAIL }}
           TUBETALLY_E2E_ADMIN_PASSWORD: ${{ secrets.TUBETALLY_E2E_ADMIN_PASSWORD }}
         run: node tools/test-personal-ui.mjs
+      - name: Verify iPhone Safari-engine share imports and view-mode behavior
+        env:
+          TUBETALLY_E2E_URL: ${{ inputs.target_url || format('https://deploy-preview-{0}--farm-tube-tally.netlify.app', github.event.pull_request.number) }}
+        run: node tools/test-share-ios.mjs
       - name: Upload mobile header screenshot for visual review
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: signed-in-mobile-header
           path: /tmp/tubetally-mobile-header.png
+          if-no-files-found: ignore
+      - name: Upload iPhone share screenshot on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-share-failure
+          path: /tmp/iphone-share-failure.png
           if-no-files-found: ignore
       - name: Upload browser screenshot on failure
         if: failure()
