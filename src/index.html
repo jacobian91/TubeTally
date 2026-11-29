@@ -1339,7 +1339,7 @@
         showToast('Editing field');
         return;
       }
-      if (savedFieldReturnState) {
+      if (savedFieldReturnState && viewModeSource !== 'share') {
         state = savedFieldReturnState;
         savedFieldReturnState = null;
         currentlyEditingSavedFieldId = savedFieldReturnMeta?.editingId || null;
