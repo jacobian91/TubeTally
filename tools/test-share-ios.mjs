@@ -88,6 +88,35 @@ try {
   assert.equal(await appName.textContent(), testData.fieldName);
   console.log('PASS: Safari-engine viewing preserves existing work; Edit confirms before replacement');
 
+  // An 800-row field exceeds Apple's documented Messages long-query detection
+  // issue threshold. Real builder output must split base64 into <=180-char pieces.
+  const longLink = await page.evaluate(() => buildShareUrl({
+    fieldName: 'Long iMessage field',
+    startedAt: '2026-11-28 08:00',
+    rows: Object.fromEntries(Array.from({ length: 800 }, (_, i) => [
+      i + 1, ['green', 'red', 'yellow'][i % 3],
+    ])),
+    currentRow: 801,
+  }));
+  const parts = new URL(longLink).searchParams.get('d').substring(2).split('.');
+  assert(parts.length > 4, 'Long share must be divided into iMessage-safe URL segments');
+  assert(parts.every(part => part.length > 0 && part.length <= 180),
+    'Every URL query segment must remain below the Apple Messages link detection threshold');
+  assert(longLink.length > 900, 'Test URL must actually be long enough to expose the issue');
+
+  await page.goto(longLink, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() =>
+    document.querySelector('#fieldNameLabel')?.textContent === 'Long iMessage field'
+      && document.querySelector('#viewModeBadge')?.textContent === 'View only');
+  assert.equal(await page.locator('#history [data-row="800"] .history-badge').textContent(), 'Slow');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() =>
+    document.querySelector('#fieldNameLabel')?.textContent === 'Long iMessage field'
+      && document.querySelector('#viewModeBadge')?.textContent === 'View only');
+  assert.equal(await page.locator('#history [data-row="800"] .history-badge').textContent(), 'Slow');
+  assert(page.url().includes('d=1.'), 'Segmented URL remains intact in Safari through reload');
+  console.log('PASS: 800-row iMessage-safe segmented link opens and survives Safari refresh');
+
   assert.deepEqual(errors, [], 'No uncaught Safari-engine JavaScript errors');
 } catch (error) {
   console.error('iPhone WebKit test failure:', error.message);
